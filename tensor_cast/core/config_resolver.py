@@ -3,6 +3,8 @@
 Resolves and configures model settings for tensor cast operations.
 """
 
+import torch
+
 from ..core.user_config import UserInputConfig
 from ..layers.attention import AttentionTensorCast
 from ..layers.quant_linear import TensorCastQuantLinear
@@ -20,6 +22,23 @@ from ..transformers.custom_model_registry import (
     get_mtp_block_module_name,
 )
 from ..transformers.utils import AutoModelConfigLoader
+
+
+def get_dtype_from_config(hf_config) -> torch.dtype:
+    """从 hf_config 读取 dtype，默认返回 torch.half"""
+    if hasattr(hf_config, 'torch_dtype') and hf_config.torch_dtype is not None:
+        dtype_str = hf_config.torch_dtype
+        if isinstance(dtype_str, str):
+            dtype_map = {
+                'bfloat16': torch.bfloat16,
+                'float16': torch.float16,
+                'float32': torch.float32,
+                'half': torch.half,
+            }
+            return dtype_map.get(dtype_str, torch.half)
+        elif isinstance(dtype_str, torch.dtype):
+            return dtype_str
+    return torch.half
 
 
 class ConfigResolver:
@@ -73,9 +92,13 @@ class ConfigResolver:
                     "When the user input is None,quant_config and parallel_config can not be None"
                 )
 
+        # 从 hf_config 读取 dtype
+        dtype = get_dtype_from_config(self.hf_config)
+
         self.model_config = ModelConfig(
             parallel_config,
             quant_config,
+            dtype=dtype,
             attention_cls=AttentionTensorCast,
             quant_linear_cls=TensorCastQuantLinear,
         )
